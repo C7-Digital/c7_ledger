@@ -21,6 +21,7 @@ export {
   type ScanListConfig,
   type ScanBaseUrls,
   type AnsEntry,
+  type GetPartyToParticipantResponseV1,
 } from "./client.js";
 export { disclosedContractFromScan } from "./disclosure.js";
 export { type Logger, ConsoleLogger, NoOpLogger, logger, setLogger } from "./logger.js";

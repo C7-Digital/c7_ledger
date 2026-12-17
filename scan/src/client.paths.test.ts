@@ -5,6 +5,7 @@ import { afterEach, vi } from "vitest";
 import YAML from "yaml";
 
 import { PROXY_PATHS, ScanClient } from "./client.js";
+import { ScanApiError } from "./error.js";
 import { SPLICE_VERSION } from "./generated/sdk-version.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -116,5 +117,53 @@ describe("ScanClient reads ACS and holdings from the current endpoints", () => {
     const calls = record();
     await call(scan());
     expect(calls).toEqual([{ method: "POST", path: `/api/scan${path}` }]);
+  });
+
+  describe("getPartyToParticipantV1 conformance", () => {
+    it.each<[string, string[]]>([
+      ["empty participant_ids", []],
+      ["single participant", ["PAR::p1::1220"]],
+      ["multiple participants", ["PAR::p1::1220", "PAR::p2::1220"]],
+    ])("GETs /v1/domains/{domain_id}/parties/{party_id}/participant-id (%s)", async (_, participantIds) => {
+      const calls: Array<{ method: string; path: string }> = [];
+      vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+        calls.push({ method: init?.method ?? "GET", path: new URL(input).pathname });
+        return new Response(JSON.stringify({ participant_ids: participantIds }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      });
+      const res = await scan().getPartyToParticipantV1("global::1220", "alice::1220aa" as never);
+      expect(calls).toEqual([
+        {
+          method: "GET",
+          path: "/api/scan/v1/domains/global%3A%3A1220/parties/alice%3A%3A1220aa/participant-id",
+        },
+      ]);
+      expect(res).toEqual({ participant_ids: participantIds });
+    });
+
+    it.each<[number, string]>([
+      [404, "not found"],
+      [500, "internal server error"],
+    ])("throws ScanApiError on HTTP %i", async (status, message) => {
+      const calls: Array<{ method: string; path: string }> = [];
+      vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+        calls.push({ method: init?.method ?? "GET", path: new URL(input).pathname });
+        return new Response(JSON.stringify({ error: message }), {
+          status,
+          headers: { "content-type": "application/json" },
+        });
+      });
+      await expect(
+        scan().getPartyToParticipantV1("global::1220", "alice::1220aa" as never),
+      ).rejects.toSatisfy((err: unknown) => err instanceof ScanApiError && err.status === status);
+      expect(calls).toEqual([
+        {
+          method: "GET",
+          path: "/api/scan/v1/domains/global%3A%3A1220/parties/alice%3A%3A1220aa/participant-id",
+        },
+      ]);
+    });
   });
 });
