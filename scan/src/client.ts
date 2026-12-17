@@ -50,6 +50,9 @@ type LookupAnsEntryByNameResponse = {
 type GetPartyToParticipantOperation = operations["getPartyToParticipant"];
 type GetPartyToParticipantResponse =
   GetPartyToParticipantOperation["responses"]["200"]["content"]["application/json"];
+type GetPartyToParticipantV1Operation = operations["getPartyToParticipantV1"];
+export type GetPartyToParticipantResponseV1 =
+  GetPartyToParticipantV1Operation["responses"]["200"]["content"]["application/json"];
 
 // ─── Network Info ──────────────────────────────────────────────────────
 
@@ -877,6 +880,20 @@ export class ScanClient {
   ): Promise<GetPartyToParticipantResponse> {
     return this.request<GetPartyToParticipantResponse>(
       `/v0/domains/${encodeURIComponent(domainId)}/parties/${encodeURIComponent(partyId)}/participant-id`,
+      "GET",
+    );
+  }
+
+  /**
+   * Get the IDs of the participants hosting a given party (`/v1`).
+   * Unlike {@link getPartyToParticipant}, supports parties hosted on multiple participants.
+   */
+  async getPartyToParticipantV1(
+    domainId: string,
+    partyId: Party,
+  ): Promise<GetPartyToParticipantResponseV1> {
+    return this.request<GetPartyToParticipantResponseV1>(
+      `/v1/domains/${encodeURIComponent(domainId)}/parties/${encodeURIComponent(partyId)}/participant-id`,
       "GET",
     );
   }

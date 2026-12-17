@@ -117,4 +117,23 @@ describe("ScanClient reads ACS and holdings from the current endpoints", () => {
     await call(scan());
     expect(calls).toEqual([{ method: "POST", path: `/api/scan${path}` }]);
   });
+
+  it("getPartyToParticipantV1 GETs /v1/domains/{domain_id}/parties/{party_id}/participant-id", async () => {
+    const calls: Array<{ method: string; path: string }> = [];
+    vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+      calls.push({ method: init?.method ?? "GET", path: new URL(input).pathname });
+      return new Response(JSON.stringify({ participant_ids: ["PAR::p1::1220", "PAR::p2::1220"] }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    });
+    const res = await scan().getPartyToParticipantV1("global::1220", "alice::1220aa" as never);
+    expect(calls).toEqual([
+      {
+        method: "GET",
+        path: "/api/scan/v1/domains/global%3A%3A1220/parties/alice%3A%3A1220aa/participant-id",
+      },
+    ]);
+    expect(res).toEqual({ participant_ids: ["PAR::p1::1220", "PAR::p2::1220"] });
+  });
 });
