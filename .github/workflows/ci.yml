@@ -59,6 +59,11 @@ jobs:
       fail-fast: false
       matrix:
         vite: ["5", "6", "7"]
+        include:
+          # Vitest 4.1 runs only on Vite 6 or later. Vitest 4.0 brings its own
+          # Vite, so the plugin still meets Vite 5 in its tests.
+          - vite: "5"
+            vitest: "4.0.18"
 
     steps:
       - uses: actions/checkout@v5
@@ -84,7 +89,7 @@ jobs:
         run: pnpm build
 
       - name: Use Vite ${{ matrix.vite }}
-        run: pnpm --filter @c7-digital/scribe add -D "vite@^${{ matrix.vite }}" --ignore-scripts
+        run: pnpm --filter @c7-digital/scribe add -D "vite@^${{ matrix.vite }}" ${{ matrix.vitest && format('"vitest@{0}"', matrix.vitest) || '' }} --ignore-scripts
 
       - name: Scribe tests
         run: pnpm --filter @c7-digital/scribe test
