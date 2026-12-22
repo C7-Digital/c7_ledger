@@ -68,11 +68,12 @@ vi.mock("@c7-digital/ledger/lite", () => ({
       this.token = token;
     }
     streamQuery = vi.fn(() => streamHarness.newDeferred().promise);
+    streamQueryInterface = vi.fn(() => streamHarness.newDeferred().promise);
     createMultiStream = vi.fn(() => streamHarness.newDeferred().promise);
   },
 }));
 
-import { DamlLedger, useStreamQuery, useMultiStreamQuery } from "./context";
+import { DamlLedger, useStreamQuery, useStreamQueryInterface, useMultiStreamQuery } from "./context";
 
 const TEMPLATE = (templateId: string) => ({ templateId }) as never;
 
@@ -83,6 +84,18 @@ const StreamConsumer: React.FC<{ tid: string }> = ({ tid }) => {
 
 const MultiStreamConsumer: React.FC<{ tid: string }> = ({ tid }) => {
   useMultiStreamQuery({ [tid]: { contractType: {}, keyType: undefined } } as never);
+  return null;
+};
+
+// Passes `readAsParties` as an inline array literal — a fresh identity on every
+// render — exactly as real callers do (`{ readAsParties: [party] }`).
+const ReadAsConsumer: React.FC<{ party: string }> = ({ party }) => {
+  useStreamQuery(TEMPLATE("Pkg:Mod:A"), { readAsParties: [party] });
+  return null;
+};
+
+const ReadAsInterfaceConsumer: React.FC<{ party: string }> = ({ party }) => {
+  useStreamQueryInterface(TEMPLATE("Pkg:Mod:I"), { readAsParties: [party] });
   return null;
 };
 
@@ -166,5 +179,62 @@ describe("useMultiStreamBase early-close race", () => {
 
     expect(second.stream.start).toHaveBeenCalledTimes(1);
     expect(second.stream.close).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Regression test for the unstable read-scope dependency.
+//
+// `useStreamQuery` keyed its subscribe effect on the raw `readAsParties` array.
+// Callers pass an inline `{ readAsParties: [party] }` — a new array identity
+// each render — so the effect re-ran on every render: it closed the live socket
+// (code 1006) and reconnected, and because the stream's own events re-render the
+// consumer, the socket looped. Keying on the array's VALUE (`JSON.stringify`)
+// fixes it, matching the multi-stream hooks.
+// ---------------------------------------------------------------------------
+describe("useStreamQuery stable read-scope deps", () => {
+  it("does not re-subscribe when a re-render passes a fresh readAsParties array of the same parties", async () => {
+    const { rerender } = render(wrap(<ReadAsConsumer party="alice" />));
+    expect(streamHarness.deferreds).toHaveLength(1);
+    await act(async () => {
+      streamHarness.deferreds[0].resolve();
+      await streamHarness.deferreds[0].promise;
+    });
+
+    // Re-render with the SAME party. The inline `[party]` is a new array each
+    // render; a reference-keyed effect would tear down and recreate the stream.
+    rerender(wrap(<ReadAsConsumer party="alice" />));
+    expect(streamHarness.deferreds).toHaveLength(1);
+
+    // A genuine change in the read scope still re-subscribes.
+    rerender(wrap(<ReadAsConsumer party="bob" />));
+    expect(streamHarness.deferreds).toHaveLength(2);
+    await act(async () => {
+      streamHarness.deferreds[1].resolve();
+      await streamHarness.deferreds[1].promise;
+    });
+  });
+});
+
+describe("useStreamQueryInterface stable read-scope deps", () => {
+  it("does not re-subscribe when a re-render passes a fresh readAsParties array of the same parties", async () => {
+    const { rerender } = render(wrap(<ReadAsInterfaceConsumer party="alice" />));
+    expect(streamHarness.deferreds).toHaveLength(1);
+    await act(async () => {
+      streamHarness.deferreds[0].resolve();
+      await streamHarness.deferreds[0].promise;
+    });
+
+    // Same party, new array identity each render → no resubscribe.
+    rerender(wrap(<ReadAsInterfaceConsumer party="alice" />));
+    expect(streamHarness.deferreds).toHaveLength(1);
+
+    // A genuine change in the read scope still re-subscribes.
+    rerender(wrap(<ReadAsInterfaceConsumer party="bob" />));
+    expect(streamHarness.deferreds).toHaveLength(2);
+    await act(async () => {
+      streamHarness.deferreds[1].resolve();
+      await streamHarness.deferreds[1].promise;
+    });
   });
 });
