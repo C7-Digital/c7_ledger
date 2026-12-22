@@ -511,7 +511,12 @@ export function useStreamQuery<
   const result = useStreamBase<TContract, TKey>(
     () => ledger.streamQuery(template, atOffset, false, includeCreatedEventBlob, readAsParties),
     undefined, // No additional event handlers needed for template streaming
-    [ledger, template.templateId, atOffset, includeCreatedEventBlob, readAsParties]
+    // Key the subscribe effect on the read scope's VALUE, not the array's
+    // identity: callers pass an inline `{ readAsParties: [party] }`, a fresh
+    // array every render, so a reference-keyed dep would tear down and recreate
+    // the stream on every render (and the stream's own updates re-render us,
+    // which loops the socket). Mirrors `useMultiStreamQuery`.
+    [ledger, template.templateId, atOffset, includeCreatedEventBlob, JSON.stringify(readAsParties)]
   );
 
   // Return only the fields expected by StreamQueryResult (without interfacesMap)
@@ -561,7 +566,10 @@ export function useStreamQueryInterface<
         });
       });
     },
-    [ledger, interface_.templateId, atOffset, includeCreatedEventBlob, readAsParties]
+    // Key on the read scope's VALUE, not the array's identity — see
+    // `useStreamQuery`. An inline `readAsParties` array re-subscribes every
+    // render otherwise. Mirrors `useMultiStreamInterfaceQuery`.
+    [ledger, interface_.templateId, atOffset, includeCreatedEventBlob, JSON.stringify(readAsParties)]
   );
 
   // Override the base hook's reload to also clear interfacesMap
