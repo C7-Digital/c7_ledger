@@ -68,11 +68,12 @@ vi.mock("@c7-digital/ledger/lite", () => ({
       this.token = token;
     }
     streamQuery = vi.fn(() => streamHarness.newDeferred().promise);
+    streamQueryInterface = vi.fn(() => streamHarness.newDeferred().promise);
     createMultiStream = vi.fn(() => streamHarness.newDeferred().promise);
   },
 }));
 
-import { DamlLedger, useStreamQuery, useMultiStreamQuery } from "./context";
+import { DamlLedger, useStreamQuery, useStreamQueryInterface, useMultiStreamQuery } from "./context";
 
 const TEMPLATE = (templateId: string) => ({ templateId }) as never;
 
@@ -90,6 +91,11 @@ const MultiStreamConsumer: React.FC<{ tid: string }> = ({ tid }) => {
 // render — exactly as real callers do (`{ readAsParties: [party] }`).
 const ReadAsConsumer: React.FC<{ party: string }> = ({ party }) => {
   useStreamQuery(TEMPLATE("Pkg:Mod:A"), { readAsParties: [party] });
+  return null;
+};
+
+const ReadAsInterfaceConsumer: React.FC<{ party: string }> = ({ party }) => {
+  useStreamQueryInterface(TEMPLATE("Pkg:Mod:I"), { readAsParties: [party] });
   return null;
 };
 
@@ -202,6 +208,29 @@ describe("useStreamQuery stable read-scope deps", () => {
 
     // A genuine change in the read scope still re-subscribes.
     rerender(wrap(<ReadAsConsumer party="bob" />));
+    expect(streamHarness.deferreds).toHaveLength(2);
+    await act(async () => {
+      streamHarness.deferreds[1].resolve();
+      await streamHarness.deferreds[1].promise;
+    });
+  });
+});
+
+describe("useStreamQueryInterface stable read-scope deps", () => {
+  it("does not re-subscribe when a re-render passes a fresh readAsParties array of the same parties", async () => {
+    const { rerender } = render(wrap(<ReadAsInterfaceConsumer party="alice" />));
+    expect(streamHarness.deferreds).toHaveLength(1);
+    await act(async () => {
+      streamHarness.deferreds[0].resolve();
+      await streamHarness.deferreds[0].promise;
+    });
+
+    // Same party, new array identity each render → no resubscribe.
+    rerender(wrap(<ReadAsInterfaceConsumer party="alice" />));
+    expect(streamHarness.deferreds).toHaveLength(1);
+
+    // A genuine change in the read scope still re-subscribes.
+    rerender(wrap(<ReadAsInterfaceConsumer party="bob" />));
     expect(streamHarness.deferreds).toHaveLength(2);
     await act(async () => {
       streamHarness.deferreds[1].resolve();
